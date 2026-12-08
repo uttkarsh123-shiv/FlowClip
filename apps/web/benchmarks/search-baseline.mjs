@@ -36,7 +36,7 @@ function loadEnv() {
 loadEnv();
 
 // ─── Config ───────────────────────────────────────────────────────────────────
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = "http://localhost:3001";
 
 // Get a fresh access token by logging in
 async function getAccessToken() {
@@ -44,8 +44,8 @@ async function getAccessToken() {
     method:  "POST",
     headers: { "Content-Type": "application/json" },
     body:    JSON.stringify({
-      email:    "uttkarshsingh450@gmail.com",
-      password: "Flowclip@2026",
+      email:    process.env.BENCH_EMAIL    || "your@email.com",
+      password: process.env.BENCH_PASSWORD || "yourpassword",
     }),
   });
   if (!res.ok) {
