@@ -29,10 +29,12 @@ function getTokens() {
 }
 
 function clearTokens() {
-  return chrome.storage.local.remove([
-    "accessToken", "refreshToken",
-    "accessTokenExpiresAt", "refreshTokenExpiresAt",
-  ]);
+  return new Promise((resolve) => {
+    chrome.storage.local.remove(
+      ["accessToken", "refreshToken", "accessTokenExpiresAt", "refreshTokenExpiresAt"],
+      resolve
+    );
+  });
 }
 
 async function getValidAccessToken() {

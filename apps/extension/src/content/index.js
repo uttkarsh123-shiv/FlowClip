@@ -1,6 +1,21 @@
 let lastSPress = 0;
 let lastCaptured = null;
 
+// ─── Auth check ───────────────────────────────────────────────────────────────
+function isLoggedIn() {
+  return new Promise((resolve) => {
+    if (!chrome?.runtime?.id) { resolve(false); return; }
+    chrome.storage.local.get(["accessToken", "accessTokenExpiresAt"], (data) => {
+      const loggedIn = !!(
+        data.accessToken &&
+        data.accessTokenExpiresAt &&
+        Date.now() < data.accessTokenExpiresAt - 30000
+      );
+      resolve(loggedIn);
+    });
+  });
+}
+
 function sendMsg(payload) {
   if (!chrome?.runtime?.id) return;
   try {
@@ -128,11 +143,12 @@ function showToast(text, sourceUrl) {
   });
 }
 
-document.addEventListener("copy", () => {
+document.addEventListener("copy", async () => {
+  if (!(await isLoggedIn())) return;
   handleCapture(window.getSelection().toString());
 });
 
-document.addEventListener("keydown", (e) => {
+document.addEventListener("keydown", async (e) => {
   const tag = document.activeElement?.tagName;
   const isEditable = document.activeElement?.isContentEditable;
   if (tag === "INPUT" || tag === "TEXTAREA" || isEditable) return;
@@ -140,7 +156,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "s" || e.key === "S") {
     const now = Date.now();
     if (now - lastSPress < 2000) {
-      captureScreenshot();
+      // Only fire screenshot if signed in
+      if (await isLoggedIn()) captureScreenshot();
       lastSPress = 0;
     } else {
       lastSPress = now;
@@ -151,6 +168,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "c") {
     setTimeout(async () => {
       try {
+        if (!(await isLoggedIn())) return;
         const text = await navigator.clipboard.readText();
         handleCapture(text);
       } catch {
@@ -161,6 +179,11 @@ document.addEventListener("keydown", (e) => {
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "SHOW_SCREENSHOT_CONFIRMATION") {
-    showScreenshotToast(message.payload.imageData, message.payload.url);
+    // Double-check auth before showing the toast — the background
+    // may have processed the capture before sign-out completed
+    isLoggedIn().then((loggedIn) => {
+      if (!loggedIn) return;
+      showScreenshotToast(message.payload.imageData, message.payload.url);
+    });
   }
 });

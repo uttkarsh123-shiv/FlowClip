@@ -37,12 +37,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabUrl = message.payload.url || "";
     if (tabUrl.startsWith("chrome://") || tabUrl.startsWith("chrome-extension://") || tabUrl.startsWith("edge://")) return;
 
-    const windowId = sender.tab?.windowId;
-    chrome.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: 60 }, (dataUrl) => {
-      if (chrome.runtime.lastError || !dataUrl) return;
-      chrome.tabs.sendMessage(sender.tab.id, {
-        type: "SHOW_SCREENSHOT_CONFIRMATION",
-        payload: { imageData: dataUrl, url: message.payload.url },
+    // Guard: only capture if a valid token exists
+    chrome.storage.local.get(["accessToken", "accessTokenExpiresAt"], (authData) => {
+      const loggedIn = !!(authData.accessToken && Date.now() < authData.accessTokenExpiresAt - 30000);
+      if (!loggedIn) return;
+
+      const windowId = sender.tab?.windowId;
+      chrome.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: 60 }, (dataUrl) => {
+        if (chrome.runtime.lastError || !dataUrl) return;
+        chrome.tabs.sendMessage(sender.tab.id, {
+          type: "SHOW_SCREENSHOT_CONFIRMATION",
+          payload: { imageData: dataUrl, url: message.payload.url },
+        });
       });
     });
     return true;
@@ -85,8 +91,7 @@ async function getValidAccessToken() {
         });
 
         if (!res.ok) {
-          chrome.storage.local.clear();
-          resolve(null);
+          chrome.storage.local.clear(() => resolve(null));
           return;
         }
 
