@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword, validatePassword } from "@/lib/auth-helpers";
+import { sessionCache } from "@/lib/api-middleware";
 
 export async function POST(request) {
   try {
@@ -30,9 +31,15 @@ export async function POST(request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    // Fetch all active access tokens before deleting — needed to evict cache
+    const sessions = await prisma.session.findMany({
+      where:  { userId: user.id },
+      select: { accessToken: true },
+    });
+
     const passwordHash = await hashPassword(newPassword);
 
-    // Update password + invalidate all sessions
+    // Update password + invalidate all sessions in DB
     await prisma.user.update({
       where: { id: user.id },
       data:  { passwordHash },
@@ -41,6 +48,12 @@ export async function POST(request) {
     await prisma.session.deleteMany({
       where: { userId: user.id },
     });
+
+    // Evict all tokens from in-process session cache immediately
+    // Without this, revoked tokens remain valid in cache for up to 14 minutes
+    for (const { accessToken } of sessions) {
+      sessionCache.delete(accessToken);
+    }
 
     return NextResponse.json({ ok: true, message: "Password reset. All sessions revoked." });
   } catch (e) {

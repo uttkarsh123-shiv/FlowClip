@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { clearRefreshTokenCookie } from "@/lib/auth-helpers";
+import { sessionCache } from "@/lib/api-middleware";
 
 export async function POST(request) {
   try {
@@ -17,8 +18,9 @@ export async function POST(request) {
 
     // Also handle access token revocation from request body
     // Extension sends accessToken in body for logout
+    let accessToken;
     try {
-      const { accessToken } = await request.json();
+      ({ accessToken } = await request.json());
       if (accessToken) {
         await prisma.session.deleteMany({
           where: { accessToken },
@@ -27,6 +29,10 @@ export async function POST(request) {
     } catch {
       // body might be empty — that's fine
     }
+
+    // Evict from in-process session cache immediately so subsequent requests
+    // cannot authenticate with the revoked token for up to 14 minutes
+    if (accessToken) sessionCache.delete(accessToken);
 
     const response = NextResponse.json({ ok: true });
     clearRefreshTokenCookie(response);

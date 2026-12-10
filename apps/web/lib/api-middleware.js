@@ -6,6 +6,9 @@ import { LRUCache } from "@/lib/cache";
 // TTL: 14 minutes (1 min less than the 15-min access token lifetime)
 const sessionCache = new LRUCache(1000, 14 * 60 * 1000);
 
+// Exported so logout and admin revocation can evict tokens immediately
+export { sessionCache };
+
 // Validates Bearer token and returns userId (null if invalid/expired)
 // Also attaches Server-Timing header data to measure cache vs DB latency
 export async function getUserIdFromRequest(request) {
